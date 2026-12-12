@@ -1,0 +1,59 @@
+name: Build HF-SI4732 Firmware
+
+on:
+  push:
+    paths:
+      - 'hf-si4732/**'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: hf-si4732
+
+    steps:
+      - name: Checkout (with submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Copy external into hf-si4732
+        working-directory: .
+        run: |
+          cp -r external hf-si4732/external
+          ls hf-si4732/external/printf/printf.c
+
+      - name: Fix CRLF and Windows-style include paths
+        run: |
+          find . -type f -name "*.sh" -exec sed -i 's/\r$//' {} +
+          find . -type f \( -name "*.c" -o -name "*.h" \) \
+            -exec sed -i '/^#include/ s|\\|/|g' {} +
+          echo "--- remaining backslash includes ---"
+          grep -rn '#include.*\\' --include="*.c" --include="*.h" . || true
+
+      - name: Patch Dockerfile for CI
+        run: |
+          sed -i 's/FROM --platform=amd64 /FROM /' Dockerfile
+          sed -i '/git submodule update/s/^/#/' Dockerfile
+          cat Dockerfile
+
+      - name: Build with Docker
+        run: |
+          chmod +x compile-with-docker.sh
+          ./compile-with-docker.sh
+
+      - name: List firmware files
+        run: |
+          ls -lah compiled-firmware/ 2>/dev/null || true
+          find . -maxdepth 3 -name "*.bin" -exec ls -lh {} \;
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: hf-si4732-firmware
+          path: |
+            hf-si4732/compiled-firmware/**
+            hf-si4732/**/*.bin
+          if-no-files-found: warn
