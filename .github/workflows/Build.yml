@@ -14,8 +14,10 @@ jobs:
         working-directory: hf-si4732
 
     steps:
-      - name: Checkout
+      - name: Checkout (with submodules)
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Fix CRLF and Windows-style include paths
         run: |
@@ -27,6 +29,15 @@ jobs:
           # 3) 校验还有没有漏网的
           echo "--- remaining backslash includes ---"
           grep -rn '#include.*\\' --include="*.c" --include="*.h" . || true
+
+      - name: Patch Dockerfile for CI
+        run: |
+          # 1) 去掉常量 --platform=amd64（runner 本来就是 amd64，BuildKit 会告警）
+          sed -i 's/FROM --platform=amd64 /FROM /' Dockerfile
+          # 2) submodule 已在 checkout 阶段拉好，容器内无需再 update
+          sed -i '/git submodule update/s/^/#/' Dockerfile
+          echo "--- patched Dockerfile ---"
+          cat Dockerfile
 
       - name: Build with Docker
         run: |
