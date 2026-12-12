@@ -12,17 +12,39 @@ jobs:
     defaults:
       run:
         working-directory: hf-si4732
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Fix CRLF and Windows-style include paths
+        run: |
+          # 1) 修复所有 shell 脚本的 CRLF 换行
+          find . -type f -name "*.sh" -exec sed -i 's/\r$//' {} +
+          # 2) 修复 C/H 文件中 #include 行里的反斜杠路径
+          find . -type f \( -name "*.c" -o -name "*.h" \) \
+            -exec sed -i '/^#include/ s|\\|/|g' {} +
+          # 3) 校验还有没有漏网的
+          echo "--- remaining backslash includes ---"
+          grep -rn '#include.*\\' --include="*.c" --include="*.h" . || true
 
       - name: Build with Docker
         run: |
           chmod +x compile-with-docker.sh
           ./compile-with-docker.sh
 
+      - name: List firmware files
+        run: |
+          echo "--- compiled-firmware ---"
+          ls -lah compiled-firmware/ 2>/dev/null || true
+          echo "--- all .bin ---"
+          find . -maxdepth 3 -name "*.bin" -exec ls -lh {} \;
+
       - name: Upload firmware
         uses: actions/upload-artifact@v4
         with:
           name: hf-si4732-firmware
-          path: hf-si4732/compiled-firmware/
+          path: |
+            hf-si4732/compiled-firmware/**
+            hf-si4732/**/*.bin
+          if-no-files-found: warn
