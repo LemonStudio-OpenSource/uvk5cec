@@ -1,0 +1,28 @@
+name: Build HF-SI4732 Firmware
+
+on:
+  push:
+    paths:
+      - 'hf-si4732/**'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: hf-si4732
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build with Docker
+        run: |
+          chmod +x compile-with-docker.sh
+          ./compile-with-docker.sh
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: hf-si4732-firmware
+          path: hf-si4732/compiled-firmware/
